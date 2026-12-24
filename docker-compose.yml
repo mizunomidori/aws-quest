@@ -1,0 +1,10 @@
+services:
+  aws-quest:
+    build: .
+    container_name: aws-quest
+    restart: unless-stopped
+    ports:
+      # Publish on loopback only. Do not expose to LAN without authentication.
+      - "127.0.0.1:8768:8768"
+    volumes:
+      - ./data:/app/data

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud Practitioner クエスト</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+<style>
+:root{
+  --md-primary:#0b57d0; --md-on-primary:#fff; --md-primary-container:#d3e3fd; --md-on-primary-container:#041e49;
+  --md-secondary-container:#c2e7ff; --md-on-secondary-container:#001d35;
+  --md-surface:#f8f9fa; --md-surface-container:#eef1f4; --md-on-surface:#1a1c1e; --md-on-surface-variant:#44474e;
+  --md-outline:#74777f; --md-error:#b3261e; --md-error-container:#f9dedc; --md-success:#146c2e; --md-success-container:#c4eed0;
+  --radius:16px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --md-primary:#a8c7fa; --md-on-primary:#062e6f; --md-primary-container:#0842a0; --md-on-primary-container:#d3e3fd;
+    --md-secondary-container:#004a77; --md-on-secondary-container:#c2e7ff;
+    --md-surface:#131314; --md-surface-container:#1e1f20; --md-on-surface:#e3e3e3; --md-on-surface-variant:#c4c7c5;
+    --md-outline:#8e918f; --md-error:#f2b8b5; --md-error-container:#8c1d18; --md-success:#7ddba3; --md-success-container:#0f5223;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI",sans-serif;background:var(--md-surface);color:var(--md-on-surface)}
+header{position:sticky;top:0;z-index:10;background:var(--md-surface);border-bottom:1px solid var(--md-outline);padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;display:flex;align-items:center;gap:8px}
+.stats{margin-left:auto;display:flex;gap:14px;font-size:14px;color:var(--md-on-surface-variant);flex-wrap:wrap}
+nav.tabs{display:flex;gap:8px;padding:10px 16px 0;flex-wrap:wrap}
+nav.tabs button{border:1px solid var(--md-outline);background:transparent;color:var(--md-on-surface);border-radius:999px;padding:8px 16px;font-size:14px;cursor:pointer;min-height:40px}
+nav.tabs button.active{background:var(--md-secondary-container);color:var(--md-on-secondary-container);border-color:transparent;font-weight:700}
+main{max-width:860px;margin:0 auto;padding:16px}
+.card{background:var(--md-surface-container);border-radius:var(--radius);padding:16px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.quest-card{background:var(--md-surface-container);border-radius:var(--radius);padding:14px;cursor:pointer;border:2px solid transparent;text-align:left;color:inherit;font:inherit;width:100%}
+.quest-card:hover{border-color:var(--md-primary)}
+.quest-card.locked{opacity:.45;cursor:not-allowed}
+.quest-card .title{font-weight:700;margin:6px 0}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;border-radius:999px;padding:2px 10px;background:var(--md-primary-container);color:var(--md-on-primary-container)}
+.chip.saa{background:var(--md-secondary-container);color:var(--md-on-secondary-container)}
+.chip.done{background:var(--md-success-container);color:var(--md-success)}
+button.primary{background:var(--md-primary);color:var(--md-on-primary);border:none;border-radius:999px;padding:12px 24px;font-size:16px;font-weight:700;cursor:pointer;min-height:48px}
+button.primary:disabled{opacity:.4;cursor:not-allowed}
+button.ghost{background:transparent;border:1px solid var(--md-outline);color:var(--md-on-surface);border-radius:999px;padding:10px 20px;cursor:pointer;min-height:44px;font-size:15px}
+.slots{display:flex;flex-direction:column;gap:10px;margin:14px 0}
+.slot{border:2px dashed var(--md-outline);border-radius:12px;padding:12px;min-height:64px;background:var(--md-surface)}
+.slot .slot-label{font-size:13px;color:var(--md-on-surface-variant);margin-bottom:6px}
+.slot.filled{border-style:solid;border-color:var(--md-primary)}
+.slot.correct{border-color:var(--md-success);background:var(--md-success-container)}
+.slot.wrong{border-color:var(--md-error);background:var(--md-error-container)}
+.slot .placed{font-weight:700;font-size:16px}
+.slot .hint{font-size:13px;color:var(--md-error);margin-top:6px}
+.arrow{text-align:center;color:var(--md-on-surface-variant);font-size:18px;line-height:1}
+.cards{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.svc-card{border:1px solid var(--md-outline);background:var(--md-surface-container);color:var(--md-on-surface);border-radius:12px;padding:12px 16px;font-size:15px;font-weight:600;cursor:grab;min-height:48px}
+.svc-card.selected{outline:3px solid var(--md-primary)}
+.svc-card.used{opacity:.35}
+.feedback{border-radius:12px;padding:14px;margin:14px 0}
+.feedback.ok{background:var(--md-success-container)}
+.feedback.ng{background:var(--md-error-container)}
+.choice{display:block;width:100%;text-align:left;border:1px solid var(--md-outline);background:var(--md-surface);color:var(--md-on-surface);border-radius:12px;padding:14px;margin:8px 0;font-size:15px;cursor:pointer;min-height:52px}
+.choice.correct{border-color:var(--md-success);background:var(--md-success-container)}
+.choice.wrong{border-color:var(--md-error);background:var(--md-error-container)}
+.flow-nodes{display:flex;flex-direction:column;gap:8px;margin:14px 0}
+.flow-node{border:1px solid var(--md-outline);background:var(--md-surface);color:var(--md-on-surface);border-radius:12px;padding:14px;font-size:16px;font-weight:600;cursor:pointer;text-align:left;min-height:52px}
+.flow-node.done{border-color:var(--md-success);background:var(--md-success-container)}
+.progressbar{height:10px;border-radius:999px;background:var(--md-surface-container);overflow:hidden}
+.progressbar>div{height:100%;background:var(--md-primary)}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.badge{background:var(--md-surface-container);border-radius:var(--radius);padding:14px;text-align:center;opacity:.4}
+.badge.got{opacity:1}
+.badge .mdi{font-size:36px}
+.muted{color:var(--md-on-surface-variant);font-size:14px}
+h2{font-size:20px} h3{font-size:16px;margin:18px 0 8px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
+@media (max-width:600px){ main{padding:12px} .grid{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="mdi mdi-island"></span>Cloud Practitioner クエスト</h1>
+  <div class="stats" id="stats"></div>
+</header>
+<nav class="tabs" id="tabs">
+  <button data-view="home"><span class="mdi mdi-map-outline"></span> 島マップ</button>
+  <button data-view="diagram"><span class="mdi mdi-sitemap-outline"></span> 構成図クエスト</button>
+  <button data-view="review"><span class="mdi mdi-book-refresh-outline"></span> 復習</button>
+  <button data-view="mock"><span class="mdi mdi-clipboard-text-outline"></span> ミニ模試</button>
+  <button data-view="records"><span class="mdi mdi-chart-box-outline"></span> 記録</button>
+</nav>
+<main id="app"></main>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
