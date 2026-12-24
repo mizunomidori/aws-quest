@@ -47,6 +47,80 @@ function render(){
   else if(view==="play") renderPlay();
 }
 
+
+// ---------- 島マップ ----------
+let homeMode = "map"; // "map" | "list"
+const MAP_POINTS = [
+  {x:120,y:56, name:"パン屋", side:"right"},
+  {x:250,y:92, name:"宿屋", side:"right"},
+  {x:150,y:130, name:"役場", side:"left"},
+  {x:270,y:166, name:"港の倉庫", side:"right"},
+  {x:140,y:202, name:"銀行", side:"left"},
+  {x:260,y:238, name:"レストラン", side:"right"},
+  {x:150,y:274, name:"議会", side:"left"},
+  {x:270,y:310, name:"商店街", side:"right"},
+  {x:140,y:346, name:"美容室", side:"left"},
+  {x:260,y:382, name:"写真館", side:"right"},
+  {x:150,y:418, name:"宅配便", side:"left"},
+  {x:265,y:452, name:"図書館", side:"right"},
+  {x:155,y:486, name:"会計小屋", side:"left"},
+  {x:250,y:518, name:"工場", side:"right"},
+];
+const DOMAIN_COLORS = {concept:"#43a047", security:"#5e35b1", tech:"#ef6c00", billing:"#c49000"};
+
+function islandMapHtml(){
+  const firstOpen = QUESTS.findIndex((q,i)=>!state.cleared[q.id] && (i===0 || state.cleared[QUESTS[i-1].id]));
+  const pathD = MAP_POINTS.map((p,i)=>(i===0?"M":"L")+p.x+" "+p.y).join(" ");
+  const trees = [[80,90],[320,70],[90,240],[325,210],[75,380],[330,350],[95,470],[320,480],[200,150],[205,330]]
+    .map(([x,y])=>`<g fill="var(--tree)"><circle cx="${x}" cy="${y}" r="9"/><circle cx="${x-7}" cy="${y+5}" r="6"/><circle cx="${x+7}" cy="${y+5}" r="6"/></g>`).join("");
+  const waves = [[40,40],[355,120],[35,300],[360,300],[45,520],[350,540],[200,25]]
+    .map(([x,y])=>`<path d="M${x-14} ${y} q7 -6 14 0 q7 6 14 0" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="2.5" stroke-linecap="round"/>`).join("");
+  const nodes = QUESTS.map((q,i)=>{
+    const p = MAP_POINTS[i];
+    const cleared = !!state.cleared[q.id];
+    const unlocked = i===0 || !!state.cleared[QUESTS[i-1].id] || cleared;
+    const current = i===firstOpen;
+    const fill = !unlocked ? "#9aa0a6" : current ? "var(--node-current)" : DOMAIN_COLORS[q.domain];
+    const inner = cleared
+      ? `<path d="M${p.x-7} ${p.y} l5 5 l9 -10" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`
+      : !unlocked
+      ? `<g stroke="#fff" fill="none" stroke-width="2.4"><rect x="${p.x-6}" y="${p.y-1}" width="12" height="9" rx="2" fill="#fff" stroke="none"/><path d="M${p.x-4} ${p.y-1} v-3 a4 4 0 0 1 8 0 v3"/></g>`
+      : `<text x="${p.x}" y="${p.y+5}" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">${i+1}</text>`;
+    const labelX = p.side==="right" ? p.x+26 : p.x-26;
+    const anchor = p.side==="right" ? "start" : "end";
+    return `<g class="map-node ${unlocked?"":"locked"}" ${unlocked?`data-play="${q.id}" tabindex="0" role="button"`:'aria-disabled="true"'}
+        aria-label="${i+1}. ${esc(q.title)}${cleared?"（クリア済み）":unlocked?"":"（ロック中）"}">
+      <circle cx="${p.x}" cy="${p.y}" r="24" fill="transparent"/>
+      ${current?`<circle cx="${p.x}" cy="${p.y}" r="23" fill="none" stroke="var(--node-current)" stroke-width="3" stroke-dasharray="5 4"/>`:""}
+      <circle class="node-ring" cx="${p.x}" cy="${p.y}" r="17" fill="${fill}" stroke="#fff" stroke-width="3"/>
+      ${inner}
+      <text class="map-label" x="${labelX}" y="${p.y+4}" text-anchor="${anchor}">${p.name}</text>
+    </g>`;
+  }).join("");
+  return `<div class="island-wrap"><svg viewBox="0 0 400 560" role="img" aria-label="クエスト島マップ">
+    <defs><linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--sea1)"/><stop offset="1" stop-color="var(--sea2)"/>
+    </linearGradient></defs>
+    <rect width="400" height="560" fill="url(#sea)"/>
+    ${waves}
+    <path d="M200 18 C290 10 350 70 345 150 C340 225 365 300 340 380 C318 452 300 535 205 545 C115 555 55 500 58 415 C60 340 38 265 58 190 C76 120 115 26 200 18 Z" fill="var(--sand)"/>
+    <path d="M200 34 C278 27 332 80 328 152 C324 222 347 298 324 372 C304 438 288 518 205 528 C124 537 72 490 75 412 C77 340 56 268 74 196 C90 132 124 41 200 34 Z" fill="var(--land)"/>
+    <ellipse cx="205" cy="255" rx="120" ry="200" fill="var(--land2)" opacity=".45"/>
+    <g fill="var(--mountain)"><path d="M310 130 l26 40 h-52 Z"/><path d="M310 130 l9 14 h-18 Z" fill="#fff" opacity=".85"/></g>
+    <ellipse cx="95" cy="300" rx="26" ry="15" fill="var(--lake)"/>
+    ${trees}
+    <path d="${pathD}" fill="none" stroke="var(--path)" stroke-width="5" stroke-dasharray="1 11" stroke-linecap="round"/>
+    <text class="map-area" x="200" y="42" text-anchor="middle">クラウドの概念エリア</text>
+    <text class="map-area" x="200" y="292" text-anchor="middle">セキュリティエリア</text>
+    <text class="map-area" x="200" y="438" text-anchor="middle">技術エリア</text>
+    ${nodes}
+  </svg></div>
+  <div class="legend">${Object.keys(DOMAINS).map(d=>{
+    const qs=QUESTS.filter(q=>q.domain===d), done=qs.filter(q=>state.cleared[q.id]).length;
+    return `<span class="chip"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${DOMAIN_COLORS[d]}"></span>${DOMAINS[d].label}（${DOMAINS[d].weight}%）${done}/${qs.length}</span>`;
+  }).join("")}</div>`;
+}
+
 // ---------- 一覧 ----------
 function questCard(item, idx, list, kind){
   const cleared = !!state.cleared[item.id];
@@ -69,10 +143,17 @@ function renderHome(){
       <span class="muted">（試験配分 ${DOMAINS[d].weight}%） ${done}/${qs.length} クリア</span>
       <div class="progressbar" style="margin-top:8px"><div style="width:${qs.length?done/qs.length*100:0}%"></div></div></div>`;
   }).join("");
+  const body = homeMode==="map"
+    ? islandMapHtml()
+    : `${byDomain}<div class="grid">${QUESTS.map((q,i)=>questCard(q,i,QUESTS,"quest")).join("")}</div>`;
   app.innerHTML = `<h2>島マップ</h2>
     <p class="muted">住民の依頼を受けて、サービスカードを構成図に配置し「デプロイ」で判定。クリアで次のクエストが解放されるよ。</p>
-    ${byDomain}
-    <div class="grid">${QUESTS.map((q,i)=>questCard(q,i,QUESTS,"quest")).join("")}</div>`;
+    <div class="view-toggle">
+      <button data-home-mode="map" class="${homeMode==="map"?"active":""}"><span class="mdi mdi-map-outline"></span> マップ</button>
+      <button data-home-mode="list" class="${homeMode==="list"?"active":""}"><span class="mdi mdi-format-list-bulleted"></span> 一覧</button>
+    </div>
+    ${body}`;
+  app.querySelectorAll("[data-home-mode]").forEach(b=>b.onclick=()=>{ homeMode=b.dataset.homeMode; renderHome(); });
   bindPlayButtons();
 }
 function renderDiagramList(){
@@ -83,7 +164,7 @@ function renderDiagramList(){
   bindPlayButtons();
 }
 function bindPlayButtons(){
-  app.querySelectorAll("[data-play]").forEach(b=>b.addEventListener("click",()=>startPlay(b.dataset.play)));
+  app.querySelectorAll("[data-play]").forEach(b=>{ b.addEventListener("click",()=>startPlay(b.dataset.play)); b.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); startPlay(b.dataset.play); } }); });
 }
 
 // ---------- プレイ ----------

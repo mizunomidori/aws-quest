@@ -2,7 +2,7 @@
 // 相対パス前提。サブパス配信（/aws-quest/）でも壊れないよう、
 // キャッシュ対象はすべてこのファイルからの相対URLで指定する。
 "use strict";
-const CACHE = "aws-quest-v1";
+const CACHE = "aws-quest-v2";
 const ASSETS = [
   "./",
   "./index.html",
