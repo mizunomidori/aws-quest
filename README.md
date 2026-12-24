@@ -1,6 +1,18 @@
-# Cloud Practitioner クエスト（ローカル版）
+# Cloud Practitioner クエスト
 
-AWS Certified Cloud Practitioner（CLF-C02）の学習ゲーム。島マップの14クエストと「構成図クエスト」全8ステージで、サービスカードを構成図スロットへ配置して「デプロイ」で判定しながら学ぶ。復習モードと10問ミニ模試付き。進捗・XP・バッジはSQLiteに保存され、続きから遊べる。
+AWS Certified Cloud Practitioner（CLF-C02）の学習ゲーム。島マップの14クエストと「構成図クエスト」全8ステージで、サービスカードを構成図スロットへ配置して「デプロイ」で判定しながら学ぶ。復習モードと10問ミニ模試付き。
+
+## GitHub Pages版（ブラウザですぐ遊べる）
+
+https://mizunomidori.github.io/aws-quest/
+
+`docs/` 配下の静的版で、サーバーなしで動く。PWA対応（ホーム画面追加可）。
+
+進捗（XP・クリア状況・復習リスト）は、そのブラウザ内（localStorage）だけに保存される。ローカルPC版とは共有されず、ブラウザのデータを削除すると進捗も消える。
+
+## ローカルPC版
+
+進捗・XP・バッジはSQLiteに保存され、続きから遊べる。
 
 ## 起動方法
 
@@ -27,7 +39,8 @@ python app.py
 ## 構成
 
 - `app.py` — Python標準ライブラリのみのサーバー（http.server + sqlite3）。既定ポート8768、待ち受けは127.0.0.1のみ。Dockerでも公開ポートは127.0.0.1限定
-- `static/index.html` / `static/app.js` / `static/data.js` — フロントエンド（Material Design 3、Material Design Icons、日本語サンセリフ、ライト/ダーク対応）
+- `static/index.html` / `static/app.js` / `static/data.js` — ローカル版フロントエンド（Material Design 3、Material Design Icons、日本語サンセリフ、ライト/ダーク対応）
+- `docs/` — GitHub Pages用静的版（`index.html` / `app.js` / `data.js` / `manifest.webmanifest` / `sw.js` / `icon.svg`）。相対パス参照のみでサブパス配信に対応し、進捗はlocalStorageのみで完結する
 - `data/progress.db` — 進捗保存用SQLite（初回起動時に作成。Git管理外）
 
 認証はないので、LANやインターネットへ公開しないこと。スマホから使いたい場合は、PCとスマホを同じVPN（Tailscale等）に入れる方法を推奨。
