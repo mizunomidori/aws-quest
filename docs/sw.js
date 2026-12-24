@@ -1,8 +1,13 @@
 // Cloud Practitioner クエスト Service Worker（GitHub Pages静的版）
 // 相対パス前提。サブパス配信（/aws-quest/）でも壊れないよう、
 // キャッシュ対象はすべてこのファイルからの相対URLで指定する。
+//
+// 更新方針: 同一オリジンのファイルはネットワーク優先。
+// オンラインなら再読み込み1回で必ず最新版が表示され、
+// キャッシュはオフライン時のフォールバックとしてだけ使う。
+// （旧版はキャッシュ優先だったため、更新が1回遅れて見えた）
 "use strict";
-const CACHE = "aws-quest-v2";
+const CACHE = "aws-quest-v3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -14,7 +19,11 @@ const ASSETS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      // HTTPキャッシュの古いコピーではなく、ネットワークから取り直して入れる
+      .then((cache) => cache.addAll(ASSETS.map((u) => new Request(u, { cache: "reload" }))))
+      .catch(() => {})
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -26,27 +35,31 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+});
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  // 同一オリジンの静的ファイルはキャッシュ優先、更新は裏で取得
   if (url.origin === self.location.origin) {
+    // ネットワーク優先: 成功したら最新版を返してキャッシュも更新。
+    // 失敗（オフライン等）のときだけキャッシュにフォールバック。
     event.respondWith(
-      caches.match(req, { ignoreSearch: true }).then((cached) => {
-        const network = fetch(req).then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        }).catch(() => cached);
-        return cached || network;
-      })
+      fetch(req).then((res) => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((cache) => cache.put(req, copy));
+        }
+        return res;
+      }).catch(() =>
+        caches.match(req, { ignoreSearch: true })
+          .then((cached) => cached || caches.match("./index.html"))
+      )
     );
-  }
-  // CDN（MDIフォント等）はネットワーク優先、失敗時はキャッシュ
-  else {
+  } else {
+    // CDN（MDIフォント等）はネットワーク優先、失敗時はキャッシュ
     event.respondWith(
       fetch(req).then((res) => {
         if (res.ok || res.type === "opaque") {
