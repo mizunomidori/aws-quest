@@ -24,6 +24,17 @@ async function saveState(){
 
 function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function shuffle(a){ const x=a.slice(); for(let i=x.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[x[i],x[j]]=[x[j],x[i]];} return x; }
+// サービスカードの表示順。データ定義では先頭からスロット数分が正解順になっているため、
+// クエスト開始時にシャッフルし、偶然「先頭が正解順と完全一致」したら引き直す。
+function shuffledCards(item){
+  const answers = item.slots.map(s=>s.answer);
+  let order = shuffle(item.cards);
+  for(let tries=0; tries<50 && answers.every((a,i)=>order[i]===a); tries++) order = shuffle(item.cards);
+  return order;
+}
+// 選択肢の表示順（元インデックスの並び）。正解位置が固定にならないよう表示開始時に1回だけ作り、
+// 回答後の再描画でも順序が変わらないよう session に保持する。判定は元インデックスのまま。
+function shuffledChoiceOrder(q){ return shuffle(q.choices.map((_,i)=>i)); }
 
 function renderStats(){
   const total = Object.keys(state.answers).length;
@@ -176,6 +187,9 @@ function startPlay(id){
   const item = findItem(id);
   session = { item, kind: id.startsWith("d")?"diagram":"quest", phase:"build",
               placed:{}, selected:null, judged:null, flowStep:0, flowOrder:shuffle(item.flow||[]),
+              cardOrder:shuffledCards(item),
+              incidentOrder:item.incident? shuffledChoiceOrder(item.incident):null,
+              quizOrders:item.quiz.map(shuffledChoiceOrder),
               incidentDone:false, quizIdx:0, quizResults:[] };
   view = "play"; render(); window.scrollTo(0,0);
 }
@@ -208,7 +222,7 @@ function renderBuild(){
         <div class="placed">${placed? esc(placed) : '<span class="muted">ここにカードを配置</span>'}</div>${extra}
       </div>`;
   }).join("");
-  const cardsHtml = item.cards.map(c=>
+  const cardsHtml = (s.cardOrder||item.cards).map(c=>
     `<button class="svc-card ${s.selected===c?"selected":""} ${usedCards.includes(c)?"used":""}" draggable="true" data-card="${esc(c)}">${esc(c)}</button>`).join("");
   const allPlaced = item.slots.every((_,i)=>s.placed[i]);
   let feedback="";
@@ -280,8 +294,10 @@ function renderFlow(){
   });
 }
 
-function choiceHtml(q, picked){
-  return q.choices.map((c,i)=>{
+function choiceHtml(q, picked, order){
+  const idxs = order || q.choices.map((_,i)=>i);
+  return idxs.map(i=>{
+    const c = q.choices[i];
     let cls="choice";
     if(picked!==null && picked!==undefined){
       if(i===q.answer) cls+=" correct"; else if(i===picked) cls+=" wrong";
@@ -294,7 +310,7 @@ function renderIncident(){
   const s=session, item=s.item, q=item.incident;
   app.innerHTML = `<h2>障害イベント</h2>
     <div class="card"><span class="mdi mdi-alert-outline"></span> ${esc(q.q)}</div>
-    <div id="choices">${choiceHtml(q, s.incidentPicked)}</div>
+    <div id="choices">${choiceHtml(q, s.incidentPicked, s.incidentOrder)}</div>
     <div id="incidentMsg">${s.incidentPicked!==undefined&&s.incidentPicked!==null?
       `<div class="feedback ${s.incidentPicked===q.answer?"ok":"ng"}">${esc(q.explain)}</div>
        <button class="primary" id="toReading">この構成の読み方へ <span class="mdi mdi-arrow-right"></span></button>`:""}</div>`;
@@ -326,7 +342,7 @@ function renderQuizPhase(){
   const s=session, item=s.item, q=item.quiz[s.quizIdx];
   app.innerHTML = `<h2>確認問題 ${s.quizIdx+1}/${item.quiz.length}</h2>
     <div class="card">${esc(q.q)}</div>
-    <div>${choiceHtml(q, s.quizPicked)}</div>
+    <div>${choiceHtml(q, s.quizPicked, s.quizOrders[s.quizIdx])}</div>
     <div>${s.quizPicked!==undefined&&s.quizPicked!==null?
       `<div class="feedback ${s.quizPicked===q.answer?"ok":"ng"}"><b>${s.quizPicked===q.answer?"正解！":"不正解"}</b><p>${esc(q.explain)}</p></div>
        <button class="primary" id="quizNext">${s.quizIdx+1<item.quiz.length?"次の問題へ":"結果を見る"} <span class="mdi mdi-arrow-right"></span></button>`:""}</div>`;
@@ -385,7 +401,7 @@ function renderReview(){
       ${wrongQs.length? `<button class="primary" id="startReview">復習をはじめる</button>`
         : `<div class="card">復習する問題はないよ。クエストやミニ模試で間違えると、ここに集まる。</div>`}`;
     const b=document.getElementById("startReview");
-    if(b) b.onclick=()=>{ session={mode:"review", list:shuffle(wrongQs), idx:0, picked:null}; renderReview(); window.scrollTo(0,0); };
+    if(b) b.onclick=()=>{ session={mode:"review", list:shuffle(wrongQs).map(x=>({...x, order:shuffledChoiceOrder(x.q)})), idx:0, picked:null}; renderReview(); window.scrollTo(0,0); };
     return;
   }
   const s=session;
@@ -401,7 +417,7 @@ function renderReview(){
   app.innerHTML=`<h2>復習 ${s.idx+1}/${s.list.length}</h2>
     <p class="muted">${esc(cur.item.title)}より</p>
     <div class="card">${esc(q.q)}</div>
-    <div>${choiceHtml(q,s.picked)}</div>
+    <div>${choiceHtml(q,s.picked,cur.order)}</div>
     <div>${s.picked!==null?`<div class="feedback ${s.picked===q.answer?"ok":"ng"}"><b>${s.picked===q.answer?"正解！復習リストから外れたよ":"不正解。また出るよ"}</b><p>${esc(q.explain)}</p></div>
       <button class="primary" id="revNext">次へ <span class="mdi mdi-arrow-right"></span></button>`:""}</div>`;
   app.querySelectorAll("[data-choice]").forEach(el=>el.onclick=async()=>{
@@ -421,7 +437,7 @@ function renderMock(){
       <p class="muted">全クエスト・構成図クエストの確認問題からランダムに10問。ドメイン別の結果と解説付き。ベストスコア: ${state.bestMock}%</p>
       <button class="primary" id="startMock">模試をはじめる</button>`;
     document.getElementById("startMock").onclick=()=>{
-      session={mode:"mock", list:shuffle(allQuestions()).slice(0,10), idx:0, picked:null, results:[]};
+      session={mode:"mock", list:shuffle(allQuestions()).slice(0,10).map(x=>({...x, order:shuffledChoiceOrder(x.q)})), idx:0, picked:null, results:[]};
       renderMock(); window.scrollTo(0,0);
     };
     return;
@@ -453,7 +469,7 @@ function renderMock(){
   const cur=s.list[s.idx], q=cur.q;
   app.innerHTML=`<h2>ミニ模試 ${s.idx+1}/${s.list.length}</h2>
     <div class="card">${esc(q.q)}</div>
-    <div>${choiceHtml(q,s.picked)}</div>
+    <div>${choiceHtml(q,s.picked,cur.order)}</div>
     <div>${s.picked!==null?`<div class="feedback ${s.picked===q.answer?"ok":"ng"}"><b>${s.picked===q.answer?"正解！":"不正解"}</b><p>${esc(q.explain)}</p></div>
       <button class="primary" id="mockNext">${s.idx+1<s.list.length?"次の問題へ":"結果を見る"} <span class="mdi mdi-arrow-right"></span></button>`:""}</div>`;
   app.querySelectorAll("[data-choice]").forEach(el=>el.onclick=async()=>{
