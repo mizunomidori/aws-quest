@@ -7,7 +7,7 @@
 // キャッシュはオフライン時のフォールバックとしてだけ使う。
 // （旧版はキャッシュ優先だったため、更新が1回遅れて見えた）
 "use strict";
-const CACHE = "aws-quest-v4";
+const CACHE = "aws-quest-v5";
 const ASSETS = [
   "./",
   "./index.html",

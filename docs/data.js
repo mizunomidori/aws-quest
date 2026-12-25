@@ -295,6 +295,59 @@ const DIAGRAM_STAGES = [
     {q:"S3の古いオブジェクトを自動で安いクラスへ移す仕組みは？", choices:["バージョニング","ライフサイクルポリシー","レプリケーション","静的ホスティング"], answer:1, explain:"ライフサイクルでクラス移行や削除を自動化できる。"}]},
 ];
 
+// 使い分け道場: 似たサービス同士をシナリオで選ぶ。explain が「判断軸」。
+const COMPARISON_SETS = [
+{ id:"c-lb", domain:"tech", title:"ロードバランサー編", icon:"mdi-scale-balance",
+  axis:"判断軸: HTTPの中身（パス・ホスト名）で振り分けるならALB、TCP/UDPをそのまま速く・固定IPで受けるならNLB、セキュリティアプライアンスを挟むならGateway Load Balancer。ELBはこれらの総称。",
+  questions:[
+    {q:"Webアプリで、/api はAPIサーバーへ、/images は画像サーバーへと、URLのパスごとに振り分けたい。使うべきロードバランサーは？", choices:["Application Load Balancer","Network Load Balancer","Gateway Load Balancer"], answer:0, explain:"判断軸は「HTTPの中身を見て振り分けるか」。パスやホスト名によるルーティングはL7のALBの仕事。NLBはL4で中身を見ない。"},
+    {q:"オンラインゲームのサーバーを公開する。TCP接続を低遅延でさばき、クライアント側の許可リストに載せるため固定IPアドレスが欲しい。適するのは？", choices:["Application Load Balancer","Network Load Balancer","Gateway Load Balancer"], answer:1, explain:"判断軸は「L4でよいか・固定IPが要るか」。NLBはTCP/UDP対応で、AZごとに固定IP（Elastic IP）を割り当てられる。ALBのIPは固定できない。"},
+    {q:"通信をサードパーティ製のファイアウォールや侵入検知アプライアンスの群に通して検査してからアプリへ届けたい。適するのは？", choices:["Application Load Balancer","Network Load Balancer","Gateway Load Balancer"], answer:2, explain:"判断軸は「検査アプライアンスを経由させるか」。Gateway Load BalancerはGENEVEでアプライアンス群へトラフィックを流す専用設計。"},
+    {q:"「ELB」という言葉の意味として正しいのは？", choices:["L7専用のロードバランサーの名前","ALB・NLB・Gateway Load Balancerなどをまとめた総称","DNSサービスの別名"], answer:1, explain:"ELB（Elastic Load Balancing）は総称。試験では「ELB」とだけ書かれたら、どの種類かを文脈で判断する。"},
+    {q:"1つのロードバランサーで、shop.example.com と blog.example.com を別々のサーバー群へ振り分けたい。適するのは？", choices:["Application Load Balancer","Network Load Balancer","Gateway Load Balancer"], answer:0, explain:"ホスト名ベースのルーティングはHTTPヘッダーを見る必要があるのでALB。NLBはIPとポートしか見ない。"},
+    {q:"UDPを使うDNS風の自社プロトコルを、毎秒数百万リクエスト規模で受けたい。適するのは？", choices:["Application Load Balancer","Network Load Balancer","Gateway Load Balancer"], answer:1, explain:"UDP対応はNLBだけ（ALBはHTTP/HTTPS/WebSocket）。大量接続・低遅延もNLBの得意分野。"}]},
+
+{ id:"c-db", domain:"tech", title:"データベース編", icon:"mdi-database-outline",
+  axis:"判断軸: 表の関係性と複雑な検索・JOINが要るならRDS/Aurora（AuroraはMySQL/PostgreSQL互換で高性能・高可用）、キーで引く単純なアクセスを大量に捌くならDynamoDB。キャッシュはElastiCache、分析はRedshift。",
+  questions:[
+    {q:"既存のMySQLアプリを、SQLやJOINをそのままにAWSへ移したい。まず候補になるのは？", choices:["Amazon RDS","Amazon DynamoDB","Amazon Redshift"], answer:0, explain:"判断軸は「既存のRDBをそのまま持っていくか」。RDSはMySQL等のマネージドRDB。DynamoDBはNoSQLでJOINができず、書き換えが必要。"},
+    {q:"PostgreSQL互換のまま、読み取りレプリカの自動追加やストレージの自動拡張、速いフェイルオーバーで可用性と性能を上げたい。適するのは？", choices:["Amazon RDS","Amazon Aurora","Amazon DynamoDB"], answer:1, explain:"AuroraはMySQL/PostgreSQL互換のAWS最適化RDB。互換性を保ちながら性能・可用性・自動スケーリングが欲しいときの選択。"},
+    {q:"ECサイトのセッションとカートを、キー検索だけで毎秒数万件読み書きしたい。適するのは？", choices:["Amazon RDS","Amazon Aurora","Amazon DynamoDB"], answer:2, explain:"判断軸は「キーで引く単純アクセスを大量に捌くか」。DynamoDBはミリ秒応答のNoSQLで、JOINが要らない用途に強い。"},
+    {q:"よく読まれる商品情報をメモリに置いて、DBへの問い合わせを減らし応答を速くしたい。適するのは？", choices:["Amazon DynamoDB","Amazon ElastiCache","Amazon Redshift"], answer:1, explain:"キャッシュ専用はElastiCache（Redis/Memcached互換）。DBそのものの置き換えではなく、前に置く層。"},
+    {q:"数年分の売上データを集計・分析するデータウェアハウスが欲しい。適するのは？", choices:["Amazon Aurora","Amazon DynamoDB","Amazon Redshift"], answer:2, explain:"分析・集計特化は列指向のRedshift。トランザクション処理用のRDS/Auroraとは役割が違う。"},
+    {q:"複数リージョンで同時に読み書きできる、グローバルなキーバリューストアが欲しい。適するのは？", choices:["Amazon RDS マルチAZ配置","Amazon DynamoDB グローバルテーブル","Amazon ElastiCache"], answer:1, explain:"マルチリージョンのアクティブ/アクティブ複製はDynamoDBグローバルテーブル。RDSマルチAZは同一リージョン内の可用性対策。"}]},
+
+{ id:"c-s3", domain:"billing", title:"S3ストレージクラス編", icon:"mdi-archive-outline",
+  axis:"判断軸: アクセス頻度と取り出しまでの許容時間で選ぶ。頻繁ならStandard、たまにだが即時ならStandard-IA、年数回で即時ならGlacier Instant、数時間待てる長期保管ならGlacier Deep Archive、頻度が読めないならIntelligent-Tiering。",
+  questions:[
+    {q:"毎日アクセスされるWebサイトの画像を置く。適したクラスは？", choices:["S3 Standard","S3 Standard-IA","S3 Glacier Deep Archive"], answer:0, explain:"頻繁にアクセスするデータはStandard。IAやGlacierは取り出し料金・時間がかかる分、保存料が安い設計。"},
+    {q:"月に数回しか開かないが、開くときはすぐ欲しいバックアップ。適したクラスは？", choices:["S3 Standard","S3 Standard-IA","S3 Glacier Deep Archive"], answer:1, explain:"低頻度アクセスだが即時取り出しが要るならStandard-IA。最低保存期間30日と取り出し料金に注意。"},
+    {q:"年に数回しか使わない医療画像アーカイブ。使うときはミリ秒で取り出したい。適したクラスは？", choices:["S3 Standard-IA","S3 Glacier Instant Retrieval","S3 Glacier Deep Archive"], answer:1, explain:"Glacier Instant Retrievalはアーカイブ価格帯で即時取り出しができる。Deep Archiveは取り出しに数時間かかる。"},
+    {q:"法令で7年保管が義務のログ。普段は一切開かず、監査時に数時間待てる。最も安いのは？", choices:["S3 Standard-IA","S3 Glacier Instant Retrieval","S3 Glacier Deep Archive"], answer:2, explain:"長期保管で取り出し時間を許容できるならDeep Archiveが最安。最低保存期間は180日。"},
+    {q:"アクセス頻度が読めないデータが大量にある。手作業でクラスを選び分けたくない。適したクラスは？", choices:["S3 Intelligent-Tiering","S3 Standard","S3 One Zone-IA"], answer:0, explain:"Intelligent-Tieringはアクセス状況を見て自動で階層を移す。頻度が予測できないときの選択。"},
+    {q:"再生成できるサムネイル画像を安く置きたい。1つのAZが落ちたら消えても構わない。適したクラスは？", choices:["S3 Standard-IA","S3 One Zone-IA","S3 Glacier Instant Retrieval"], answer:1, explain:"One Zone-IAは単一AZ保存でStandard-IAより安い代わり、AZ障害で失われる。作り直せるデータ向け。"}]},
+
+{ id:"c-msg", domain:"tech", title:"メッセージング編", icon:"mdi-message-processing-outline",
+  axis:"判断軸: 溜めて順に処理するならSQS、複数の宛先へ一斉に知らせるならSNS、イベントを条件で振り分けるならEventBridge、大量のストリームをリアルタイムに流すならKinesis。",
+  questions:[
+    {q:"注文が殺到しても落とさず、処理側のペースで順番にさばきたい。適するのは？", choices:["Amazon SQS","Amazon SNS","Amazon EventBridge"], answer:0, explain:"キューに溜めて非同期処理するのがSQS。受付と処理を切り離してピークを吸収する。"},
+    {q:"注文完了を、メール・SMS・自社アプリの3か所へ同時に知らせたい。適するのは？", choices:["Amazon SQS","Amazon SNS","Amazon Kinesis"], answer:1, explain:"1つのメッセージを複数の購読者へ届けるファンアウトはSNS。SQSは基本1つのコンシューマーが取り出す。"},
+    {q:"S3にファイルが置かれたらLambdaを起動し、毎朝9時にも定時処理を走らせたい。イベントの振り分け役は？", choices:["Amazon SQS","Amazon SNS","Amazon EventBridge"], answer:2, explain:"AWSサービスやSaaSのイベントをルールで振り分け、スケジュール実行もできるのがEventBridge。"},
+    {q:"Webサイトのクリックストリームを、リアルタイムに取り込んで順序を保ちながら分析基盤へ流したい。適するのは？", choices:["Amazon SQS","Amazon EventBridge","Amazon Kinesis Data Streams"], answer:2, explain:"大量データのストリーミング取り込みはKinesis。SQSはジョブの受け渡し用で、順序保証はFIFOでも用途が違う。"},
+    {q:"金融取引の指示を、順序を厳密に守って重複なく処理したい。適するのは？", choices:["Amazon SQS 標準キュー","Amazon SQS FIFOキュー","Amazon SNS"], answer:1, explain:"順序保証と重複排除（exactly-once処理）が要るならFIFOキュー。標準キューは順序が保証されず重複もありうる。"},
+    {q:"1つの注文イベントを、請求・在庫・配送の3システムがそれぞれ自分のペースで確実に処理したい。適した構成は？", choices:["SQSキューを3システムで共有する","SNSトピックから各システム専用のSQSキューへ配る","EventBridgeから直接3システムを同期呼び出しする"], answer:1, explain:"SNS→SQSのファンアウトが定番。各システムが専用キューを持つので、落ちてもメッセージが残り自分のペースで処理できる。"}]},
+
+{ id:"c-mon", domain:"security", title:"監視・監査・検知編", icon:"mdi-radar",
+  axis:"判断軸: 今の状態（メトリクス・ログ・アラーム）はCloudWatch、誰が何をしたか（API証跡）はCloudTrail、設定がルール通りかはAWS Config、脅威の検知はGuardDuty、脆弱性はInspector、機密データはMacie。",
+  questions:[
+    {q:"EC2のCPU使用率が80%を超えたら通知したい。使うサービスは？", choices:["Amazon CloudWatch","AWS CloudTrail","AWS Config"], answer:0, explain:"メトリクスとアラームはCloudWatch。「今どうなっているか」を見る道具。"},
+    {q:"「昨夜、誰がセキュリティグループを変更したのか」を特定したい。見るべきは？", choices:["Amazon CloudWatch","AWS CloudTrail","Amazon GuardDuty"], answer:1, explain:"API操作の証跡はCloudTrail。「誰がいつ何をしたか」はこちら。"},
+    {q:"S3バケットが公開設定になっていないか、設定変更の履歴とあわせて継続的に評価したい。適するのは？", choices:["AWS Config","AWS CloudTrail","Amazon Inspector"], answer:0, explain:"リソース設定の状態・変更履歴・ルール適合の評価はAWS Config。"},
+    {q:"アカウント内で暗号通貨マイニングのような不審な通信や、侵害の兆候を自動検知したい。適するのは？", choices:["Amazon Inspector","Amazon GuardDuty","Amazon Macie"], answer:1, explain:"脅威検知はGuardDuty。ログを分析して悪意ある活動や侵害の兆候を見つける。"},
+    {q:"EC2やコンテナイメージに既知の脆弱性（CVE）が無いかスキャンしたい。適するのは？", choices:["Amazon GuardDuty","Amazon Inspector","AWS Config"], answer:1, explain:"脆弱性スキャンはInspector。GuardDutyは脅威検知で、見る対象が違う。"},
+    {q:"S3バケットの中に個人情報やクレジットカード番号が紛れていないか検出したい。適するのは？", choices:["Amazon Macie","Amazon GuardDuty","AWS CloudTrail"], answer:0, explain:"S3内の機密データ検出はMacie。機械学習で個人情報等を見つける。"}]},
+];
+
 const BADGES = [
   {id:"first", icon:"mdi-flag-checkered", label:"初クエストクリア", cond:s=>Object.keys(s.cleared).length>=1},
   {id:"quest5", icon:"mdi-map-marker-path", label:"クエスト5個クリア", cond:s=>Object.keys(s.cleared).filter(k=>k.startsWith("q")).length>=5},
@@ -303,6 +356,7 @@ const BADGES = [
   {id:"diagramall", icon:"mdi-city-variant-outline", label:"構成図クエスト制覇", cond:s=>DIAGRAM_STAGES.every(d=>s.cleared[d.id])},
   {id:"mock80", icon:"mdi-clipboard-check-outline", label:"ミニ模試80%以上", cond:s=>s.bestMock>=80},
   {id:"level5", icon:"mdi-star-outline", label:"レベル5到達", cond:s=>levelOf(s.xp)>=5},
+  {id:"compareall", icon:"mdi-scale-balance", label:"使い分け道場 全問正解", cond:s=>COMPARISON_SETS.every(set=>set.questions.every((_,i)=>s.answers[set.id+"-q"+i]&&s.answers[set.id+"-q"+i].correct))},
   {id:"review0", icon:"mdi-book-check-outline", label:"復習ゼロ達成", cond:s=>s.reviewClearedOnce===true},
 ];
 function levelOf(xp){ return Math.floor(xp/300)+1; }

@@ -56,6 +56,7 @@ function render(){
   renderStats();
   if(view==="home") renderHome();
   else if(view==="diagram") renderDiagramList();
+  else if(view==="compare") renderCompare();
   else if(view==="review") renderReview();
   else if(view==="mock") renderMock();
   else if(view==="records") renderRecords();
@@ -385,12 +386,100 @@ function renderClear(){
   document.getElementById("toReview").onclick=()=>goto("review");
 }
 
+
+// ---------- 使い分け道場 ----------
+function comparisonQuestions(){
+  const list=[];
+  for(const set of COMPARISON_SETS)
+    set.questions.forEach((q,i)=>list.push({qid:set.id+"-q"+i, item:{title:set.title}, set, q, domain:set.domain}));
+  return list;
+}
+function renderCompare(){
+  if(session && session.mode==="compare") return renderComparePlay();
+  const cards = COMPARISON_SETS.map(set=>{
+    const qs = set.questions.map((_,i)=>set.id+"-q"+i);
+    const answered = qs.filter(id=>state.answers[id]);
+    const correct = answered.filter(id=>state.answers[id].correct).length;
+    const done = correct===qs.length;
+    return `<div class="card">
+      <b><span class="mdi ${set.icon}"></span> ${esc(set.title)}</b>
+      ${done?'<span class="chip done"><span class="mdi mdi-check"></span>全問正解</span>':""}
+      <span class="muted">（${qs.length}問・正解 ${correct}/${answered.length}問回答済み）</span>
+      <p class="muted">${esc(set.axis)}</p>
+      <div class="progressbar" style="margin:8px 0"><div style="width:${qs.length?correct/qs.length*100:0}%"></div></div>
+      <button class="primary" data-compare-set="${set.id}">このセットに挑戦</button>
+    </div>`;
+  }).join("");
+  app.innerHTML = `<h2>使い分け道場</h2>
+    <p class="muted">似たサービス同士、シナリオに合うのはどれ？ 回答後に「判断軸」を解説するよ。正解でXP+10、間違えた問題は復習に入る。</p>
+    <div class="row"><button class="ghost" id="compareRandom"><span class="mdi mdi-shuffle-variant"></span> 全セットからランダム10問</button></div>
+    ${cards}`;
+  app.querySelectorAll("[data-compare-set]").forEach(b=>b.onclick=()=>{
+    const set = COMPARISON_SETS.find(s=>s.id===b.dataset.compareSet);
+    startCompare(comparisonQuestions().filter(x=>x.set===set), set.title, set.id);
+  });
+  document.getElementById("compareRandom").onclick=()=>{
+    startCompare(shuffle(comparisonQuestions()).slice(0,10), "ランダム10問", null);
+  };
+}
+function startCompare(list, title, setId){
+  session = {mode:"compare", title, setId,
+             list: shuffle(list).map(x=>({...x, order:shuffledChoiceOrder(x.q)})),
+             idx:0, picked:null, results:[]};
+  renderCompare(); window.scrollTo(0,0);
+}
+function renderComparePlay(){
+  const s=session;
+  if(s.idx>=s.list.length){
+    const correct=s.results.filter(Boolean).length;
+    app.innerHTML=`<div class="card" style="text-align:center">
+      <div style="font-size:48px"><span class="mdi mdi-scale-balance"></span></div>
+      <h2>「${esc(s.title)}」結果</h2>
+      <p style="font-size:24px;font-weight:700">${correct}/${s.list.length} 正解</p>
+      <p class="muted">${correct===s.list.length?"判断軸が身についてきたね！":correct>=s.list.length*0.7?"あと少し。間違えた問題は復習に入っているよ。":"解説の判断軸をもう一度見てみよう。間違えた問題は復習に入っているよ。"}</p>
+      <div class="row" style="justify-content:center">
+        <button class="primary" id="compareAgain">もう一度</button>
+        <button class="ghost" id="compareBack">セット一覧へ</button>
+        <button class="ghost" id="compareReview">復習を見る</button>
+      </div></div>`;
+    document.getElementById("compareAgain").onclick=()=>{
+      if(s.setId){ const set=COMPARISON_SETS.find(x=>x.id===s.setId);
+        startCompare(comparisonQuestions().filter(x=>x.set===set), set.title, set.id); }
+      else startCompare(shuffle(comparisonQuestions()).slice(0,10), "ランダム10問", null);
+    };
+    document.getElementById("compareBack").onclick=()=>{ session=null; renderCompare(); window.scrollTo(0,0); };
+    document.getElementById("compareReview").onclick=()=>goto("review");
+    return;
+  }
+  const cur=s.list[s.idx], q=cur.q;
+  app.innerHTML=`<button class="ghost" id="compareQuit"><span class="mdi mdi-arrow-left"></span> セット一覧へ</button>
+    <h2>使い分け道場 ${esc(s.title)} ${s.idx+1}/${s.list.length}</h2>
+    <p class="muted">${esc(cur.set.title)}より</p>
+    <div class="card">${esc(q.q)}</div>
+    <div>${choiceHtml(q,s.picked,cur.order)}</div>
+    <div>${s.picked!==null?`<div class="feedback ${s.picked===q.answer?"ok":"ng"}"><b>${s.picked===q.answer?"正解！":"不正解"}</b><p>${esc(q.explain)}</p></div>
+      <button class="primary" id="compareNext">${s.idx+1<s.list.length?"次の問題へ":"結果を見る"} <span class="mdi mdi-arrow-right"></span></button>`:""}</div>`;
+  document.getElementById("compareQuit").onclick=()=>{ session=null; renderCompare(); window.scrollTo(0,0); };
+  app.querySelectorAll("[data-choice]").forEach(el=>el.onclick=async()=>{
+    if(s.picked!==null) return;
+    s.picked=+el.dataset.choice;
+    const correct=s.picked===q.answer;
+    s.results.push(correct);
+    recordAnswer(cur.qid, correct);
+    if(correct) state.xp+=10;
+    await saveState(); renderStats(); renderComparePlay();
+  });
+  const b=document.getElementById("compareNext");
+  if(b) b.onclick=()=>{ s.idx++; s.picked=null; renderComparePlay(); window.scrollTo(0,0); };
+}
+
 // ---------- 復習 ----------
 function allQuestions(){
   const list=[];
   for(const item of [...QUESTS, ...DIAGRAM_STAGES])
     item.quiz.forEach((q,i)=>list.push({qid:item.id+"-quiz"+i, item, q,
       domain: item.domain || "tech"}));
+  list.push(...comparisonQuestions());
   return list;
 }
 function renderReview(){
@@ -399,7 +488,7 @@ function renderReview(){
     app.innerHTML = `<h2>復習モード</h2>
       <p class="muted">間違えた問題だけを集めたよ。現在 ${wrongQs.length} 問。</p>
       ${wrongQs.length? `<button class="primary" id="startReview">復習をはじめる</button>`
-        : `<div class="card">復習する問題はないよ。クエストやミニ模試で間違えると、ここに集まる。</div>`}`;
+        : `<div class="card">復習する問題はないよ。クエスト・使い分け道場・ミニ模試で間違えると、ここに集まる。</div>`}`;
     const b=document.getElementById("startReview");
     if(b) b.onclick=()=>{ session={mode:"review", list:shuffle(wrongQs).map(x=>({...x, order:shuffledChoiceOrder(x.q)})), idx:0, picked:null}; renderReview(); window.scrollTo(0,0); };
     return;
@@ -434,7 +523,7 @@ function renderReview(){
 function renderMock(){
   if(!session || session.mode!=="mock"){
     app.innerHTML=`<h2>ミニ模試（10問）</h2>
-      <p class="muted">全クエスト・構成図クエストの確認問題からランダムに10問。ドメイン別の結果と解説付き。ベストスコア: ${state.bestMock}%</p>
+      <p class="muted">全クエスト・構成図クエスト・使い分け道場の問題からランダムに10問。ドメイン別の結果と解説付き。ベストスコア: ${state.bestMock}%</p>
       <button class="primary" id="startMock">模試をはじめる</button>`;
     document.getElementById("startMock").onclick=()=>{
       session={mode:"mock", list:shuffle(allQuestions()).slice(0,10).map(x=>({...x, order:shuffledChoiceOrder(x.q)})), idx:0, picked:null, results:[]};
